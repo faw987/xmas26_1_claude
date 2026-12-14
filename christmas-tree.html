@@ -42,7 +42,48 @@
     font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-style: italic;
     font-size: 30px; line-height: 1; margin: 0 0 4px; color: var(--gold); letter-spacing: .01em;
   }
-  #panel .sub { font-size: 12px; color: var(--muted); margin: 0 0 18px; }
+  #panel .sub { font-size: 12px; color: var(--muted); margin: 0 0 2px; }
+  #panel .ver { font-size: 11px; color: var(--gold); opacity: .8; letter-spacing: .1em; text-transform: uppercase; margin: 0 0 18px; }
+  #gift {
+    position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+    background: rgba(4, 4, 8, 0.55); opacity: 0; pointer-events: none; transition: opacity .3s ease;
+  }
+  #gift.open { opacity: 1; pointer-events: auto; }
+  #gift .card {
+    min-width: 280px; max-width: 86vw; box-sizing: border-box; padding: 30px 34px 24px; text-align: center;
+    background: var(--panel); -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+    border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 24px 70px rgba(0,0,0,0.6);
+    transform: scale(.92) translateY(10px); transition: transform .35s cubic-bezier(.2,1.4,.4,1);
+  }
+  #gift.open .card { transform: none; }
+  #gift .emoji { font-size: 44px; line-height: 1; margin-bottom: 10px; }
+  #gift h2 {
+    font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-style: italic;
+    font-size: 32px; margin: 0 0 20px; color: var(--gold);
+  }
+  #gift button {
+    border: 0; border-radius: 10px; padding: 9px 26px; cursor: pointer;
+    font: 600 12px 'Inter', sans-serif; letter-spacing: .08em; text-transform: uppercase;
+    background: rgba(231,194,125,0.18); color: var(--gold);
+  }
+  #gift button:hover { background: rgba(231,194,125,0.3); }
+  #gift .card { max-width: min(420px, 86vw); }
+  #gift .item { margin: -8px 0 20px; }
+  #gift .item[hidden] { display: none; }
+  #gift .item img {
+    display: block; max-width: 100%; max-height: 220px; margin: 0 auto 14px; border-radius: 10px;
+    background: #fff; object-fit: contain;
+  }
+  #gift .item img[hidden] { display: none; }
+  #gift .item-title { font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--text); margin: 0 0 6px; }
+  #gift .item-desc {
+    font-size: 12.5px; line-height: 1.45; color: var(--muted); margin: 0 0 10px;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  #gift .item-desc:empty { display: none; }
+  #gift .item a { font-size: 12px; color: var(--gold); text-decoration: none; border-bottom: 1px solid var(--line); }
+  #gift .item a:hover { border-color: var(--gold); }
+  #gift .item.loading .item-title { color: var(--muted); font-weight: 500; font-style: italic; }
   .ctrl { margin-bottom: 16px; }
   .ctrl .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
   .ctrl label { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
@@ -90,6 +131,7 @@
     #panel { left: 16px; right: 16px; bottom: 16px; width: auto; padding: 16px 18px 12px; }
     #panel h1 { font-size: 24px; }
     #panel .sub { display: none; }
+    #panel .ver { margin-bottom: 12px; }
     #hint { display: none; }
   }
 </style>
@@ -107,11 +149,12 @@
 <body>
 <div id="stage"></div>
 <div id="vignette"></div>
-<div id="hint">Drag to orbit · Scroll to zoom · H hides controls</div>
+<div id="hint">Drag to orbit · Scroll to zoom · Click a present · H hides controls</div>
 
 <div id="panel">
   <h1>O Tannenbaum</h1>
   <p class="sub">A tree for every taste.</p>
+  <p class="ver">Version 2</p>
   <div class="ctrl">
     <div class="row"><label for="rot">Rotation</label><span class="val" id="rotVal"></span></div>
     <input type="range" id="rot" min="0" max="100" value="22">
@@ -127,6 +170,20 @@
       <button data-mode="multi">Multicolor</button>
       <button data-mode="cool">Cool</button>
     </div>
+  </div>
+</div>
+
+<div id="gift" role="dialog" aria-modal="true" aria-labelledby="giftTitle">
+  <div class="card">
+    <div class="emoji">🎁</div>
+    <h2 id="giftTitle">You've just received a gift!</h2>
+    <div class="item" id="giftItem" hidden>
+      <img id="giftImg" alt="" hidden>
+      <p class="item-title" id="giftItemTitle"></p>
+      <p class="item-desc" id="giftItemDesc"></p>
+      <a id="giftLink" target="_blank" rel="noopener noreferrer">See your gift ↗</a>
+    </div>
+    <button id="giftClose">Close</button>
   </div>
 </div>
 
@@ -931,6 +988,7 @@ function skirtHeight(r: number, a: number): number {
 }
 
 // ---------------------------------------------------------------- presents
+const presentGroups: THREE.Group[] = [];
 {
   const papers: THREE.Texture[] = [
     canvasTex(256, 256, (g) => { g.fillStyle = '#9c0f19'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#e2b863';
@@ -972,6 +1030,8 @@ function skirtHeight(r: number, a: number): number {
     grp.rotation.z = rr(-0.02, 0.02);
     tree.add(grp);
     revealObjs.push({ obj: grp, level: presentLevels[i] });
+    grp.userData.presentIndex = presentGroups.length;
+    presentGroups.push(grp);
   });
 }
 
@@ -1063,6 +1123,137 @@ addEventListener('keydown', (e: KeyboardEvent) => {
     document.getElementById('panel')!.classList.toggle('hidden');
     document.getElementById('hint')!.classList.toggle('hidden');
   }
+});
+
+// ---------------------------------------------------------------- gift pop-up (v2)
+const giftEl = document.getElementById('gift') as HTMLDivElement;
+const giftClose = document.getElementById('giftClose') as HTMLButtonElement;
+const raycaster = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+// Returns the index of the present under the pointer, or -1.
+function presentAt(cx: number, cy: number): number {
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(presentGroups.filter((g) => g.visible), true);
+  if (!hits.length) return -1;
+  let o: THREE.Object3D | null = hits[0].object;
+  while (o && o.userData.presentIndex === undefined) o = o.parent;
+  return o ? (o.userData.presentIndex as number) : -1;
+}
+
+// ?present=URL1,URL2,...  (or repeat present=...). Presents map to URLs round robin.
+// ?proxy=PREFIX  optional CORS proxy; the encoded gift URL is appended to PREFIX.
+const giftUrls: string[] = (() => {
+  const qp = new URLSearchParams(location.search);
+  const out: string[] = [];
+  for (const raw of qp.getAll('present')) {
+    for (const part of raw.split(/[\s,|]+(?=https?:\/\/)/)) {
+      const u = part.trim().replace(/[\s,|]+$/, '');
+      try { if (/^https?:$/.test(new URL(u).protocol)) out.push(u); } catch { /* skip bad URL */ }
+    }
+  }
+  return out;
+})();
+const proxyPrefix = new URLSearchParams(location.search).get('proxy') || '';
+
+interface GiftInfo { title: string; desc: string; image: string; url: string; }
+const giftCache = new Map<string, Promise<GiftInfo>>();
+
+function titleFromUrl(url: string): string {
+  const u = new URL(url);
+  const host = u.hostname.replace(/^www\./, '');
+  const segs = u.pathname.split('/').map((x) => decodeURIComponent(x)).filter(Boolean);
+  // Amazon: /Product-Name/dp/ASIN   eBay: /itm/Product-Name/123   generic: longest wordy segment
+  let best = '';
+  const dp = segs.findIndex((x) => x === 'dp' || x === 'gp');
+  if (dp > 0) best = segs[dp - 1];
+  else if (segs[0] === 'itm' && segs.length > 2) best = segs[1];
+  else for (const seg of segs) if (/[a-z].*[-_+ ].*[a-z]/i.test(seg) && seg.length > best.length) best = seg;
+  best = best.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[-_+]+/g, ' ').trim();
+  return best ? `${best.charAt(0).toUpperCase()}${best.slice(1)}` : `A gift from ${host}`;
+}
+
+function absUrl(v: string | null | undefined, base: string): string {
+  if (!v) return '';
+  try { const u = new URL(v, base); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
+}
+
+async function loadGift(url: string): Promise<GiftInfo> {
+  const fallback: GiftInfo = { title: titleFromUrl(url), desc: '', image: '', url };
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 8000);
+    const res = await fetch(proxyPrefix ? proxyPrefix + encodeURIComponent(url) : url, { signal: ctl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return fallback;
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const meta = (...names: string[]): string => {
+      for (const n of names) {
+        const el = doc.querySelector(`meta[property="${n}"], meta[name="${n}"]`);
+        const c = el?.getAttribute('content')?.trim();
+        if (c) return c;
+      }
+      return '';
+    };
+    const title = meta('og:title', 'twitter:title') || doc.querySelector('#productTitle')?.textContent?.trim()
+      || doc.title.trim() || fallback.title;
+    // pages that are bot checks / errors are not useful
+    if (/robot|captcha|access denied|page not found/i.test(title)) return fallback;
+    return {
+      title: title.replace(/\s+/g, ' '),
+      desc: meta('og:description', 'twitter:description', 'description').replace(/\s+/g, ' '),
+      image: absUrl(meta('og:image', 'twitter:image') || doc.querySelector('#landingImage')?.getAttribute('src'), url),
+      url,
+    };
+  } catch {
+    return fallback; // usually CORS: the site doesn't allow cross-origin reads
+  }
+}
+
+const giftItem = document.getElementById('giftItem') as HTMLDivElement;
+const giftImg = document.getElementById('giftImg') as HTMLImageElement;
+const giftItemTitle = document.getElementById('giftItemTitle') as HTMLParagraphElement;
+const giftItemDesc = document.getElementById('giftItemDesc') as HTMLParagraphElement;
+const giftLink = document.getElementById('giftLink') as HTMLAnchorElement;
+let giftToken = 0;
+
+function openGift(index: number): void {
+  giftEl.classList.add('open');
+  giftClose.focus();
+  if (!giftUrls.length) { giftItem.hidden = true; return; }
+  const url = giftUrls[index % giftUrls.length];
+  const token = ++giftToken;
+  giftItem.hidden = false;
+  giftItem.classList.add('loading');
+  giftImg.hidden = true;
+  giftItemTitle.textContent = 'Unwrapping…';
+  giftItemDesc.textContent = '';
+  giftLink.href = url;
+  if (!giftCache.has(url)) giftCache.set(url, loadGift(url));
+  giftCache.get(url)!.then((info) => {
+    if (token !== giftToken) return; // another present was opened meanwhile
+    giftItem.classList.remove('loading');
+    giftItemTitle.textContent = info.title;
+    giftItemDesc.textContent = info.desc;
+    if (info.image) { giftImg.src = info.image; giftImg.hidden = false; giftImg.onerror = () => { giftImg.hidden = true; }; }
+  });
+}
+function closeGift(): void { giftEl.classList.remove('open'); }
+giftClose.addEventListener('click', closeGift);
+giftEl.addEventListener('click', (e) => { if (e.target === giftEl) closeGift(); });
+addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Escape') closeGift(); });
+// treat it as a click only if the pointer barely moved (so orbit-drags don't open gifts)
+let downX = 0, downY = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+  const idx = presentAt(e.clientX, e.clientY);
+  if (idx >= 0) openGift(idx);
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.buttons) return;
+  renderer.domElement.style.cursor = presentAt(e.clientX, e.clientY) >= 0 ? 'pointer' : '';
 });
 
 setLightMode('warm');
